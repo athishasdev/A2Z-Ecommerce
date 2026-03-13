@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shopping Cart — A2Z</title>
+    <link rel="stylesheet" href="../css/styles.css">
+    <link rel="stylesheet" href="../css/components.css">
+</head>
+
+<body>
+    <div class="main-content">
+        <div class="cart-layout" id="cart-container">
+            <div class="loading-overlay">
+                <div class="spinner"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="../js/api.js"></script>
+    <script src="../js/auth.js"></script>
+    <script src="../js/utils.js"></script>
+    <script src="../js/header.js"></script>
+    <script src="../js/footer.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => { renderHeader(); renderFooter(); loadCart(); });
+
+        async function loadCart() {
+            if (!Auth.isLoggedIn()) {
+                document.getElementById('cart-container').innerHTML = `
+                    <div class="cart-items"><div class="empty-state"><div class="empty-icon">🛒</div>
+                    <h2>Your cart is empty</h2><p>Please sign in to view your cart.</p>
+                    <a href="login.html" class="btn btn-primary btn-lg">Sign In</a></div></div>`;
+                return;
+            }
+            try {
+                const data = await CartAPI.get();
+                const items = data.items || [];
+                if (items.length === 0) {
+                    document.getElementById('cart-container').innerHTML = `
+                        <div class="cart-items"><div class="empty-state"><div class="empty-icon">🛒</div>
+                        <h2>Your A2Z Cart is empty</h2><p>Your shopping cart is waiting. Give it purpose — fill it with groceries, books, electronics, and more.</p>
+                        <a href="products.html" class="btn btn-primary btn-lg">Continue Shopping</a></div></div>`;
+                    return;
+                }
+                let subtotal = 0;
+                items.forEach(item => { subtotal += (item.product?.price || 0) * item.quantity; });
+                document.getElementById('cart-container').innerHTML = `
+                    <div class="cart-items">
+                        <h1>Shopping Cart</h1>
+                        <div style="text-align:right;color:var(--text-secondary);font-size:var(--font-sm);margin-bottom:var(--space-md)">Price</div>
+                        ${items.map(item => {
+                    const p = item.product || {};
+                    return `<div class="cart-item" id="cart-item-${item.id}">
+                                <div class="cart-item-image">
+                                    <img src="${p.imageUrl || 'https://via.placeholder.com/120?text=Product'}" alt="${p.name || 'Product'}">
+                                </div>
+                                <div class="cart-item-details">
+                                    <h3 onclick="location.href='product.html?id=${p.id}'">${p.name || 'Product'}</h3>
+                                    <span class="stock-status in-stock" style="font-size:var(--font-sm)">In Stock</span>
+                                    <div class="cart-item-actions">
+                                        <select onchange="updateQty(${item.id}, this.value)" style="padding:4px 12px;border:1px solid var(--border-color);border-radius:4px;background:var(--bg-secondary)">
+                                            ${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<option value="${n}" ${item.quantity === n ? 'selected' : ''}>${n}</option>`).join('')}
+                                        </select>
+                                        <button class="btn-link" onclick="removeItem(${item.id})">Delete</button>
+                                        <button class="btn-link" onclick="saveForLater(${item.id})">Save for later</button>
+                                    </div>
+                                </div>
+                                <div class="cart-item-price">${Utils.formatPrice(p.price * item.quantity)}</div>
+                            </div>`;
+                }).join('')}
+                        <div style="text-align:right;padding-top:var(--space-lg);font-size:var(--font-lg)">
+                            Subtotal (${items.length} items): <strong>${Utils.formatPrice(subtotal)}</strong>
+                        </div>
+                    </div>
+                    <div class="cart-summary">
+                        <div style="background:var(--color-success-light);color:var(--color-success);padding:var(--space-md);border-radius:var(--border-radius-sm);margin-bottom:var(--space-lg);font-size:var(--font-sm)">
+                            ✓ Your order qualifies for FREE Delivery
+                        </div>
+                        <div class="cart-summary-total">
+                            <span>Subtotal (${items.length} items):</span>
+                            <span>${Utils.formatPrice(subtotal)}</span>
+                        </div>
+                        <button class="btn btn-primary btn-block btn-lg" style="margin-top:var(--space-xl)" onclick="location.href='checkout.html'">
+                            Proceed to Checkout
+                        </button>
+                    </div>`;
+            } catch (err) {
+                document.getElementById('cart-container').innerHTML = `<div class="cart-items"><p>Error loading cart: ${err.message}</p></div>`;
+            }
+        }
+
+        async function updateQty(itemId, qty) {
+            try { await CartAPI.update(itemId, parseInt(qty)); loadCart(); updateCartCount(); }
+            catch (err) { Utils.showToast(err.message, 'error'); }
+        }
+
+        async function removeItem(itemId) {
+            try { await CartAPI.remove(itemId); loadCart(); updateCartCount(); Utils.showToast('Item removed'); }
+            catch (err) { Utils.showToast(err.message, 'error'); }
+        }
+
+        async function saveForLater(itemId) {
+            try { await CartAPI.saveForLater(itemId); loadCart(); updateCartCount(); Utils.showToast('Saved for later'); }
+            catch (err) { Utils.showToast(err.message, 'error'); }
+        }
+    </script>
+</body>
+
+</html>

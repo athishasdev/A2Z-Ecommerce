@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="A2Z - Everything from A to Z. Shop millions of products at great prices with fast delivery.">
+    <title>A2Z.in — Everything from A to Z</title>
+    <link rel="stylesheet" href="css/styles.css">
+    <link rel="stylesheet" href="css/components.css">
+</head>
+<body>
+    <div class="main-content" id="main-content">
+        <!-- Hero Banner -->
+        <div class="hero-banner">
+            <div class="hero-content">
+                <h1>Everything from<br>A to Z</h1>
+                <p>Discover millions of products at unbeatable prices with lightning-fast delivery.</p>
+                <a href="pages/products.html" class="hero-cta">Shop Now →</a>
+            </div>
+            <div class="hero-decoration"></div>
+        </div>
+
+        <!-- Categories -->
+        <section class="section" id="categories-section">
+            <h2 class="section-title">Shop by Category</h2>
+            <div class="categories-grid" id="categories-grid">
+                <!-- Loaded dynamically -->
+            </div>
+        </section>
+
+        <!-- Deals of the Day -->
+        <section class="section" id="deals-section">
+            <h2 class="section-title">🔥 Today's Deals</h2>
+            <div class="products-grid" id="deals-grid">
+                <!-- Loaded dynamically -->
+            </div>
+        </section>
+
+        <!-- Top Rated -->
+        <section class="section" id="top-rated-section">
+            <h2 class="section-title">⭐ Top Rated Products</h2>
+            <div class="products-grid" id="top-rated-grid">
+                <!-- Loaded dynamically -->
+            </div>
+        </section>
+
+        <!-- All Products -->
+        <section class="section" id="products-section">
+            <h2 class="section-title">Explore Products</h2>
+            <div class="products-grid" id="products-grid">
+                <!-- Loaded dynamically -->
+            </div>
+        </section>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/utils.js"></script>
+    <script src="js/header.js"></script>
+    <script src="js/footer.js"></script>
+    <script>
+        const categoryIcons = ['💻', '📚', '👕', '🏠', '⚽', '💄', '🎮', '🛒'];
+
+        document.addEventListener('DOMContentLoaded', () => {
+            renderHeader();
+            renderFooter();
+            loadCategories();
+            loadDeals();
+            loadTopRated();
+            loadProducts();
+        });
+
+        async function loadCategories() {
+            const grid = document.getElementById('categories-grid');
+            try {
+                const categories = await CategoryAPI.getAll();
+                grid.innerHTML = categories.map((cat, i) => `
+                    <a href="pages/products.html?category=${cat.id}" class="category-card" id="cat-${cat.id}">
+                        <div class="category-icon">${categoryIcons[i] || '📦'}</div>
+                        <div class="category-name">${cat.name}</div>
+                    </a>
+                `).join('');
+            } catch (err) {
+                grid.innerHTML = '<p style="color:var(--text-secondary)">Unable to load categories.</p>';
+            }
+        }
+
+        async function loadDeals() {
+            const grid = document.getElementById('deals-grid');
+            grid.innerHTML = Utils.skeletonCards(4);
+            try {
+                const products = await ProductAPI.getDeals(8);
+                grid.innerHTML = products.map(p => Utils.productCardHTML(p)).join('');
+            } catch (err) {
+                grid.innerHTML = '<p style="color:var(--text-secondary)">Unable to load deals.</p>';
+            }
+        }
+
+        async function loadTopRated() {
+            const grid = document.getElementById('top-rated-grid');
+            grid.innerHTML = Utils.skeletonCards(4);
+            try {
+                const products = await ProductAPI.getTopRated(8);
+                grid.innerHTML = products.map(p => Utils.productCardHTML(p)).join('');
+            } catch (err) {
+                grid.innerHTML = '<p style="color:var(--text-secondary)">Unable to load top rated.</p>';
+            }
+        }
+
+        async function loadProducts() {
+            const grid = document.getElementById('products-grid');
+            grid.innerHTML = Utils.skeletonCards(8);
+            try {
+                const data = await ProductAPI.getAll(0, 12);
+                const products = data.content || [];
+                grid.innerHTML = products.map(p => Utils.productCardHTML(p)).join('');
+            } catch (err) {
+                grid.innerHTML = '<p style="color:var(--text-secondary)">Unable to load products.</p>';
+            }
+        }
+    </script>
+</body>
+</html>

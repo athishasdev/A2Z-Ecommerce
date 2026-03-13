@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Your Orders — A2Z</title>
+    <link rel="stylesheet" href="../css/styles.css">
+    <link rel="stylesheet" href="../css/components.css">
+</head>
+
+<body>
+    <div class="main-content">
+        <h1 style="font-size:var(--font-2xl);margin-bottom:var(--space-xl)">Your Orders</h1>
+        <div id="orders-container">
+            <div class="loading-overlay">
+                <div class="spinner"></div>
+            </div>
+        </div>
+        <div id="pagination-container"></div>
+    </div>
+
+    <script src="../js/api.js"></script>
+    <script src="../js/auth.js"></script>
+    <script src="../js/utils.js"></script>
+    <script src="../js/header.js"></script>
+    <script src="../js/footer.js"></script>
+    <script>
+        let currentPage = 0;
+        document.addEventListener('DOMContentLoaded', () => {
+            renderHeader(); renderFooter();
+            if (!Auth.requireAuth()) return;
+            loadOrders();
+        });
+
+        const statusColors = { PENDING: 'badge-warning', CONFIRMED: 'badge-info', SHIPPED: 'badge-info', DELIVERED: 'badge-success', CANCELLED: 'badge-error' };
+
+        async function loadOrders() {
+            try {
+                const data = await OrderAPI.getAll(currentPage, 10);
+                const orders = data.content || [];
+                const container = document.getElementById('orders-container');
+
+                if (orders.length === 0) {
+                    container.innerHTML = `<div class="empty-state"><div class="empty-icon">📦</div><h2>No orders yet</h2>
+                        <p>Looks like you haven't placed an order. Start shopping!</p>
+                        <a href="products.html" class="btn btn-primary btn-lg">Shop Now</a></div>`;
+                    return;
+                }
+
+                // Load items for each order
+                let html = '';
+                for (const order of orders) {
+                    let items = [];
+                    try { items = await OrderAPI.getItems(order.id); } catch { }
+                    html += `
+                    <div class="order-card">
+                        <div class="order-card-header">
+                            <div><span class="order-label">Order Placed</span><br>${Utils.formatDate(order.createdAt)}</div>
+                            <div><span class="order-label">Total</span><br><strong>${Utils.formatPrice(order.totalPrice)}</strong></div>
+                            <div><span class="order-label">Ship To</span><br>${order.address ? order.address.fullName : 'N/A'}</div>
+                            <div><span class="order-label">Order #${order.id}</span><br>
+                                <span class="badge ${statusColors[order.orderStatus] || 'badge-info'}">${order.orderStatus}</span>
+                            </div>
+                        </div>
+                        <div class="order-card-body">
+                            ${items.map(item => {
+                        const p = item.product || {};
+                        return `<div class="order-item">
+                                    <div class="order-item-image"><img src="${p.imageUrl || 'https://via.placeholder.com/80?text=P'}" alt="${p.name}"></div>
+                                    <div style="flex:1">
+                                        <a href="product.html?id=${p.id}" style="font-weight:500">${p.name || 'Product'}</a>
+                                        <div style="color:var(--text-secondary);font-size:var(--font-sm)">Qty: ${item.quantity} | ${Utils.formatPrice(item.price)}</div>
+                                    </div>
+                                    <div><a href="product.html?id=${p.id}" class="btn btn-outline btn-sm">Buy Again</a></div>
+                                </div>`;
+                    }).join('')}
+                        </div>
+                    </div>`;
+                }
+                container.innerHTML = html;
+                document.getElementById('pagination-container').innerHTML = Utils.paginationHTML(data.number, data.totalPages);
+            } catch (err) {
+                document.getElementById('orders-container').innerHTML = `<p>Error loading orders: ${err.message}</p>`;
+            }
+        }
+
+        function changePage(page) { currentPage = page; loadOrders(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+    </script>
+</body>
+
+</html>

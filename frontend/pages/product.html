@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Product — A2Z</title>
+    <link rel="stylesheet" href="../css/styles.css">
+    <link rel="stylesheet" href="../css/components.css">
+</head>
+
+<body>
+    <div class="main-content">
+        <div class="breadcrumbs"><a href="/frontend/index.html">Home</a><span>›</span><a
+                href="/frontend/pages/products.html">Products</a><span>›</span><span id="breadcrumb-name">...</span>
+        </div>
+        <div id="product-container">
+            <div class="loading-overlay">
+                <div class="spinner"></div>
+            </div>
+        </div>
+        <div class="reviews-section card" id="reviews-section" style="margin-top:var(--space-2xl)">
+            <h2 class="card-header">Customer Reviews</h2>
+            <div id="reviews-list"></div>
+            <div id="review-form-container" style="margin-top:var(--space-xl)"></div>
+        </div>
+        <div style="margin-top:var(--space-2xl)">
+            <h2 class="section-title">Related Products</h2>
+            <div class="products-grid" id="related-grid"></div>
+        </div>
+    </div>
+
+    <script src="../js/api.js"></script>
+    <script src="../js/auth.js"></script>
+    <script src="../js/utils.js"></script>
+    <script src="../js/header.js"></script>
+    <script src="../js/footer.js"></script>
+    <script>
+        const productId = Utils.getParam('id');
+        document.addEventListener('DOMContentLoaded', () => { renderHeader(); renderFooter(); loadProduct(); });
+
+        async function loadProduct() {
+            if (!productId) { window.location.href = 'products.html'; return; }
+            try {
+                const p = await ProductAPI.getById(productId);
+                document.title = `${p.name} — A2Z`;
+                document.getElementById('breadcrumb-name').textContent = p.name.substring(0, 50);
+                const discount = Utils.calcDiscount(p.price, p.mrp);
+                document.getElementById('product-container').innerHTML = `
+                <div class="product-detail">
+                    <div class="product-gallery">
+                        <div class="product-gallery-main">
+                            <img src="${p.imageUrl || 'https://via.placeholder.com/400x400?text=Product'}" alt="${p.name}" id="main-image">
+                        </div>
+                    </div>
+                    <div class="product-info">
+                        <h1>${p.name}</h1>
+                        ${p.brand ? `<div class="product-brand">Visit the ${p.brand} Store</div>` : ''}
+                        <div class="product-rating-detail">
+                            <span style="font-weight:600;color:var(--color-info)">${Number(p.rating).toFixed(1)}</span>
+                            ${Utils.starsHTML(p.rating, 18)}
+                            <a href="#reviews-section" class="rating-count">${p.reviewCount?.toLocaleString() || 0} ratings</a>
+                        </div>
+                        <div class="price-section">
+                            ${discount > 0 ? `<span class="price-discount" style="font-size:var(--font-2xl)">-${discount}%</span> ` : ''}
+                            <span class="price-big"><sup style="font-size:var(--font-base)">₹</sup>${Number(p.price).toLocaleString('en-IN')}</span>
+                            ${p.mrp && p.mrp > p.price ? `<div style="margin-top:4px"><span style="color:var(--text-secondary)">M.R.P.: </span><span class="price-original" style="margin-left:0">₹${Number(p.mrp).toLocaleString('en-IN')}</span></div>` : ''}
+                        </div>
+                        <div class="product-description">${p.description || ''}</div>
+                        <div style="margin-bottom:var(--space-xl)">
+                            <span class="stock-status ${p.stock > 0 ? 'in-stock' : 'out-of-stock'}">${p.stock > 0 ? 'In Stock' : 'Out of Stock'}</span>
+                        </div>
+                        ${p.stock > 0 ? `
+                        <div class="product-actions">
+                            <div class="quantity-selector">
+                                <label>Qty:</label>
+                                <select id="quantity">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<option value="${n}">${n}</option>`).join('')}</select>
+                            </div>
+                            <button class="btn btn-primary btn-block btn-lg" onclick="addToCart(${p.id})" id="add-cart-btn">🛒 Add to Cart</button>
+                            <button class="btn btn-secondary btn-block btn-lg" onclick="buyNow(${p.id})">⚡ Buy Now</button>
+                        </div>` : ''}
+                    </div>
+                </div>`;
+                loadReviews(p.id);
+                loadRelated(p.id);
+            } catch (err) {
+                document.getElementById('product-container').innerHTML = '<div class="empty-state"><h2>Product not found</h2></div>';
+            }
+        }
+
+        async function addToCart(id) {
+            if (!Auth.requireAuth()) return;
+            const btn = document.getElementById('add-cart-btn');
+            btn.textContent = 'Adding...'; btn.disabled = true;
+            try {
+                const qty = parseInt(document.getElementById('quantity').value);
+                await CartAPI.add(id, qty);
+                Utils.showToast('Added to cart!'); updateCartCount();
+                btn.textContent = '✓ Added to Cart';
+                setTimeout(() => { btn.textContent = '🛒 Add to Cart'; btn.disabled = false; }, 2000);
+            } catch (err) { Utils.showToast(err.message, 'error'); btn.textContent = '🛒 Add to Cart'; btn.disabled = false; }
+        }
+
+        async function buyNow(id) {
+            if (!Auth.requireAuth()) return;
+            try {
+                const qty = parseInt(document.getElementById('quantity').value);
+                await CartAPI.add(id, qty);
+                window.location.href = 'checkout.html';
+            } catch (err) { Utils.showToast(err.message, 'error'); }
+        }
+
+        async function loadReviews(id) {
+            try {
+                const reviews = await ReviewAPI.getByProduct(id);
+                const list = document.getElementById('reviews-list');
+                list.innerHTML = reviews.length ? reviews.map(r => `
+                    <div class="review-card">
+                        <div class="review-header">
+                            <div class="reviewer-avatar">${(r.user?.name || 'U')[0].toUpperCase()}</div>
+                            <div>
+                                <strong>${r.user?.name || 'User'}</strong>
+                                <div class="review-meta">${Utils.formatDate(r.createdAt)}</div>
+                            </div>
+                        </div>
+                        <div style="margin-bottom:8px">${Utils.starsHTML(r.rating)}</div>
+                        <div class="review-body">${r.comment || ''}</div>
+                    </div>
+                `).join('') : '<p style="padding:var(--space-xl);color:var(--text-secondary)">No reviews yet. Be the first!</p>';
+
+                if (Auth.isLoggedIn()) {
+                    document.getElementById('review-form-container').innerHTML = `
+                        <h3 style="margin-bottom:var(--space-lg)">Write a Review</h3>
+                        <div class="form-group"><label class="form-label">Rating</label>
+                            <select id="review-rating" class="form-select" style="max-width:150px">
+                                <option value="5">⭐⭐⭐⭐⭐</option><option value="4">⭐⭐⭐⭐</option>
+                                <option value="3">⭐⭐⭐</option><option value="2">⭐⭐</option><option value="1">⭐</option>
+                            </select>
+                        </div>
+                        <div class="form-group"><label class="form-label">Comment</label>
+                            <textarea id="review-comment" class="form-input" rows="3" placeholder="Share your experience..."></textarea>
+                        </div>
+                        <button class="btn btn-primary" onclick="submitReview()">Submit Review</button>`;
+                }
+            } catch { }
+        }
+
+        async function submitReview() {
+            try {
+                await ReviewAPI.create({ productId: parseInt(productId), rating: parseInt(document.getElementById('review-rating').value), comment: document.getElementById('review-comment').value });
+                Utils.showToast('Review submitted!'); loadReviews(productId); loadProduct();
+            } catch (err) { Utils.showToast(err.message, 'error'); }
+        }
+
+        async function loadRelated(id) {
+            try {
+                const products = await ProductAPI.getRelated(id);
+                document.getElementById('related-grid').innerHTML = products.map(p => Utils.productCardHTML(p)).join('');
+            } catch { }
+        }
+    </script>
+</body>
+
+</html>

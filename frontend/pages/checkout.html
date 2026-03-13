@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Checkout — A2Z</title>
+    <link rel="stylesheet" href="../css/styles.css">
+    <link rel="stylesheet" href="../css/components.css">
+</head>
+
+<body>
+    <div class="main-content">
+        <h1 style="font-size:var(--font-2xl);margin-bottom:var(--space-xl)">Checkout</h1>
+        <div class="checkout-layout" id="checkout-container">
+            <div class="loading-overlay">
+                <div class="spinner"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="../js/api.js"></script>
+    <script src="../js/auth.js"></script>
+    <script src="../js/utils.js"></script>
+    <script src="../js/header.js"></script>
+    <script src="../js/footer.js"></script>
+    <script>
+        let selectedAddressId = null;
+        let cartData = null;
+
+        document.addEventListener('DOMContentLoaded', () => {
+            renderHeader(); renderFooter();
+            if (!Auth.requireAuth()) return;
+            loadCheckout();
+        });
+
+        async function loadCheckout() {
+            try {
+                const [addresses, cart] = await Promise.all([UserAPI.getAddresses(), CartAPI.get()]);
+                cartData = cart;
+                const items = cart.items || [];
+                if (items.length === 0) { window.location.href = 'cart.html'; return; }
+
+                let subtotal = 0;
+                items.forEach(item => subtotal += (item.product?.price || 0) * item.quantity);
+                selectedAddressId = addresses.length > 0 ? addresses[0].id : null;
+
+                document.getElementById('checkout-container').innerHTML = `
+                <div>
+                    <div class="checkout-step">
+                        <h2><span class="step-number">1</span> Delivery Address</h2>
+                        <div id="addresses-list">
+                            ${addresses.length ? addresses.map(a => `
+                                <div class="address-option ${a.id === selectedAddressId ? 'selected' : ''}" onclick="selectAddress(${a.id}, this)" id="addr-${a.id}">
+                                    <strong>${a.fullName}</strong><br>
+                                    ${a.addressLine}<br>
+                                    ${a.city}, ${a.state} — ${a.pincode}<br>
+                                    ${a.phone ? `Phone: ${a.phone}` : ''}
+                                </div>
+                            `).join('') : '<p>No addresses found. Add one below.</p>'}
+                        </div>
+                        <button class="btn btn-outline btn-sm" style="margin-top:var(--space-md)" onclick="showAddressForm()">+ Add New Address</button>
+                        <div id="address-form" style="display:none;margin-top:var(--space-lg)">
+                            <div class="form-group"><label class="form-label">Full Name</label><input class="form-input" id="addr-name" required></div>
+                            <div class="form-group"><label class="form-label">Phone</label><input class="form-input" id="addr-phone"></div>
+                            <div class="form-group"><label class="form-label">Address</label><input class="form-input" id="addr-line" required></div>
+                            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:var(--space-md)">
+                                <div class="form-group"><label class="form-label">City</label><input class="form-input" id="addr-city" required></div>
+                                <div class="form-group"><label class="form-label">State</label><input class="form-input" id="addr-state" required></div>
+                                <div class="form-group"><label class="form-label">Pincode</label><input class="form-input" id="addr-pincode" required></div>
+                            </div>
+                            <button class="btn btn-primary" onclick="saveAddress()">Save Address</button>
+                        </div>
+                    </div>
+                    <div class="checkout-step">
+                        <h2><span class="step-number">2</span> Payment Method</h2>
+                        <div class="address-option selected"><strong>💳 Simulated Payment</strong><br><span style="color:var(--text-secondary)">Payment will be simulated for demo purposes</span></div>
+                    </div>
+                    <div class="checkout-step">
+                        <h2><span class="step-number">3</span> Review Items</h2>
+                        ${items.map(item => {
+                    const p = item.product || {};
+                    return `<div class="order-item">
+                                <div class="order-item-image"><img src="${p.imageUrl || 'https://via.placeholder.com/80?text=P'}" alt="${p.name}"></div>
+                                <div><strong>${p.name}</strong><div style="color:var(--text-secondary)">Qty: ${item.quantity} | ${Utils.formatPrice(p.price)}</div></div>
+                            </div>`;
+                }).join('')}
+                    </div>
+                </div>
+                <div class="cart-summary">
+                    <button class="btn btn-primary btn-block btn-lg" onclick="placeOrder()" id="place-order-btn">Place your order</button>
+                    <p style="font-size:var(--font-sm);color:var(--text-secondary);margin-top:var(--space-md);text-align:center">By placing your order, you agree to A2Z's Conditions of Use and Privacy Notice.</p>
+                    <hr style="margin:var(--space-lg) 0;border:none;border-top:1px solid var(--bg-tertiary)">
+                    <h2 style="font-size:var(--font-lg);margin-bottom:var(--space-md)">Order Summary</h2>
+                    <div class="cart-summary-row"><span>Items (${items.length}):</span><span>${Utils.formatPrice(subtotal)}</span></div>
+                    <div class="cart-summary-row"><span>Delivery:</span><span style="color:var(--color-success)">FREE</span></div>
+                    <div class="cart-summary-total"><span>Order Total:</span><span style="color:var(--text-deal)">${Utils.formatPrice(subtotal)}</span></div>
+                </div>`;
+            } catch (err) {
+                document.getElementById('checkout-container').innerHTML = `<p>Error: ${err.message}</p>`;
+            }
+        }
+
+        function selectAddress(id, el) {
+            selectedAddressId = id;
+            document.querySelectorAll('.address-option').forEach(a => a.classList.remove('selected'));
+            el.classList.add('selected');
+        }
+
+        function showAddressForm() { document.getElementById('address-form').style.display = 'block'; }
+
+        async function saveAddress() {
+            try {
+                const addr = await UserAPI.createAddress({
+                    fullName: document.getElementById('addr-name').value,
+                    phone: document.getElementById('addr-phone').value,
+                    addressLine: document.getElementById('addr-line').value,
+                    city: document.getElementById('addr-city').value,
+                    state: document.getElementById('addr-state').value,
+                    pincode: document.getElementById('addr-pincode').value,
+                    isDefault: true
+                });
+                Utils.showToast('Address saved!');
+                loadCheckout();
+            } catch (err) { Utils.showToast(err.message, 'error'); }
+        }
+
+        async function placeOrder() {
+            if (!selectedAddressId) { Utils.showToast('Please select a delivery address', 'error'); return; }
+            const btn = document.getElementById('place-order-btn');
+            btn.textContent = 'Placing order...'; btn.disabled = true;
+            try {
+                const order = await OrderAPI.create({ addressId: selectedAddressId, paymentMethod: 'SIMULATED' });
+                Utils.showToast('Order placed successfully! 🎉');
+                setTimeout(() => window.location.href = 'orders.html', 1500);
+            } catch (err) { Utils.showToast(err.message, 'error'); btn.textContent = 'Place your order'; btn.disabled = false; }
+        }
+    </script>
+</body>
+
+</html>

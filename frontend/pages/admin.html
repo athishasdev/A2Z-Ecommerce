@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard — A2Z</title>
+    <link rel="stylesheet" href="../css/styles.css">
+    <link rel="stylesheet" href="../css/components.css">
+</head>
+
+<body>
+    <div class="main-content">
+        <div class="admin-layout">
+            <div class="admin-sidebar">
+                <h2>⚙ Admin Panel</h2>
+                <button class="admin-sidebar-item active" onclick="showAdminTab('dashboard',this)">📊 Dashboard</button>
+                <button class="admin-sidebar-item" onclick="showAdminTab('products',this)">📦 Products</button>
+                <button class="admin-sidebar-item" onclick="showAdminTab('orders',this)">🛒 Orders</button>
+                <button class="admin-sidebar-item" onclick="showAdminTab('users',this)">👥 Users</button>
+                <button class="admin-sidebar-item" onclick="showAdminTab('categories',this)">🏷 Categories</button>
+            </div>
+            <div class="admin-content" id="admin-content">
+                <div class="loading-overlay">
+                    <div class="spinner"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add Product Modal -->
+    <div class="modal-overlay" id="product-modal">
+        <div class="modal" style="max-width:600px">
+            <div class="modal-header">
+                <h2 id="modal-title">Add Product</h2><button class="modal-close" onclick="closeModal()">×</button>
+            </div>
+            <form id="product-form" onsubmit="saveProduct(event)">
+                <div class="form-group"><label class="form-label">Name</label><input class="form-input" id="p-name"
+                        required></div>
+                <div class="form-group"><label class="form-label">Description</label><textarea class="form-input"
+                        id="p-desc" rows="3"></textarea></div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--space-md)">
+                    <div class="form-group"><label class="form-label">Price (₹)</label><input type="number" step="0.01"
+                            class="form-input" id="p-price" required></div>
+                    <div class="form-group"><label class="form-label">MRP (₹)</label><input type="number" step="0.01"
+                            class="form-input" id="p-mrp"></div>
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--space-md)">
+                    <div class="form-group"><label class="form-label">Stock</label><input type="number"
+                            class="form-input" id="p-stock" required></div>
+                    <div class="form-group"><label class="form-label">Category</label><select class="form-select"
+                            id="p-category"></select></div>
+                </div>
+                <div class="form-group"><label class="form-label">Brand</label><input class="form-input" id="p-brand">
+                </div>
+                <div class="form-group"><label class="form-label">Image URL</label><input class="form-input"
+                        id="p-image" placeholder="https://..."></div>
+                <input type="hidden" id="p-id">
+                <button type="submit" class="btn btn-primary btn-block">Save Product</button>
+            </form>
+        </div>
+    </div>
+
+    <script src="../js/api.js"></script>
+    <script src="../js/auth.js"></script>
+    <script src="../js/utils.js"></script>
+    <script src="../js/header.js"></script>
+    <script src="../js/footer.js"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            renderHeader(); renderFooter();
+            if (!Auth.requireAuth() || !Auth.requireAdmin()) return;
+            showAdminTab('dashboard', document.querySelector('.admin-sidebar-item'));
+        });
+
+        function showAdminTab(tab, el) {
+            document.querySelectorAll('.admin-sidebar-item').forEach(i => i.classList.remove('active'));
+            if (el) el.classList.add('active');
+            if (tab === 'dashboard') loadDashboard();
+            else if (tab === 'products') loadAdminProducts();
+            else if (tab === 'orders') loadAdminOrders();
+            else if (tab === 'users') loadAdminUsers();
+            else if (tab === 'categories') loadAdminCategories();
+        }
+
+        // ---- DASHBOARD ----
+        async function loadDashboard() {
+            const c = document.getElementById('admin-content');
+            try {
+                const [products, orders, users] = await Promise.all([
+                    ProductAPI.getAll(0, 1), AdminAPI.getAllOrders(0, 1), AdminAPI.getAllUsers(0, 1)
+                ]);
+                c.innerHTML = `
+                    <h2 class="card-header">Dashboard</h2>
+                    <div class="admin-stats">
+                        <div class="stat-card"><div class="stat-value">${products.totalElements || 0}</div><div class="stat-label">Products</div></div>
+                        <div class="stat-card" style="background:linear-gradient(135deg,#067d62,#0a9e7d)"><div class="stat-value">${orders.totalElements || 0}</div><div class="stat-label">Orders</div></div>
+                        <div class="stat-card" style="background:linear-gradient(135deg,#007185,#00a8c5)"><div class="stat-value">${users.totalElements || 0}</div><div class="stat-label">Users</div></div>
+                        <div class="stat-card" style="background:linear-gradient(135deg,#c7511f,#e77600)"><div class="stat-value">8</div><div class="stat-label">Categories</div></div>
+                    </div>
+                    <p style="color:var(--text-secondary)">Welcome to the A2Z Admin Dashboard. Use the sidebar to manage products, orders, users, and categories.</p>`;
+            } catch (err) { c.innerHTML = `<p>Error: ${err.message}</p>`; }
+        }
+
+        // ---- PRODUCTS ----
+        async function loadAdminProducts(page = 0) {
+            const c = document.getElementById('admin-content');
+            try {
+                const data = await ProductAPI.getAll(page, 20, 'id', 'desc');
+                const products = data.content || [];
+                c.innerHTML = `
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--space-xl)">
+                        <h2 class="card-header" style="margin:0;border:none;padding:0">Products (${data.totalElements})</h2>
+                        <button class="btn btn-primary" onclick="openProductModal()">+ Add Product</button>
+                    </div>
+                    <table class="data-table">
+                        <thead><tr><th>ID</th><th>Name</th><th>Price</th><th>Stock</th><th>Rating</th><th>Actions</th></tr></thead>
+                        <tbody>${products.map(p => `<tr>
+                            <td>${p.id}</td><td>${p.name.substring(0, 40)}</td>
+                            <td>${Utils.formatPrice(p.price)}</td><td>${p.stock}</td>
+                            <td>${Number(p.rating).toFixed(1)} ⭐</td>
+                            <td><button class="btn btn-outline btn-sm" onclick="editProduct(${p.id})">Edit</button>
+                                <button class="btn btn-danger btn-sm" onclick="deleteProduct(${p.id})">Delete</button></td>
+                        </tr>`).join('')}</tbody>
+                    </table>
+                    ${Utils.paginationHTML(data.number, data.totalPages)}`;
+            } catch (err) { c.innerHTML = `<p>Error: ${err.message}</p>`; }
+        }
+
+        async function openProductModal(product = null) {
+            const cats = await CategoryAPI.getAll();
+            document.getElementById('p-category').innerHTML = cats.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+            if (product) {
+                document.getElementById('modal-title').textContent = 'Edit Product';
+                document.getElementById('p-id').value = product.id;
+                document.getElementById('p-name').value = product.name;
+                document.getElementById('p-desc').value = product.description || '';
+                document.getElementById('p-price').value = product.price;
+                document.getElementById('p-mrp').value = product.mrp || '';
+                document.getElementById('p-stock').value = product.stock;
+                document.getElementById('p-category').value = product.categoryId || '';
+                document.getElementById('p-brand').value = product.brand || '';
+                document.getElementById('p-image').value = product.imageUrl || '';
+            } else {
+                document.getElementById('modal-title').textContent = 'Add Product';
+                document.getElementById('product-form').reset();
+                document.getElementById('p-id').value = '';
+            }
+            document.getElementById('product-modal').classList.add('active');
+        }
+
+        function closeModal() { document.getElementById('product-modal').classList.remove('active'); }
+
+        async function editProduct(id) {
+            try { const p = await ProductAPI.getById(id); openProductModal(p); }
+            catch (err) { Utils.showToast(err.message, 'error'); }
+        }
+
+        async function saveProduct(e) {
+            e.preventDefault();
+            const data = {
+                name: document.getElementById('p-name').value,
+                description: document.getElementById('p-desc').value,
+                price: parseFloat(document.getElementById('p-price').value),
+                mrp: parseFloat(document.getElementById('p-mrp').value) || null,
+                stock: parseInt(document.getElementById('p-stock').value),
+                categoryId: parseInt(document.getElementById('p-category').value),
+                brand: document.getElementById('p-brand').value,
+                imageUrl: document.getElementById('p-image').value,
+                isActive: true
+            };
+            const id = document.getElementById('p-id').value;
+            try {
+                if (id) await AdminAPI.updateProduct(id, data);
+                else await AdminAPI.createProduct(data);
+                Utils.showToast(id ? 'Product updated!' : 'Product created!');
+                closeModal(); loadAdminProducts();
+            } catch (err) { Utils.showToast(err.message, 'error'); }
+        }
+
+        async function deleteProduct(id) {
+            if (!confirm('Delete this product?')) return;
+            try { await AdminAPI.deleteProduct(id); Utils.showToast('Product deleted'); loadAdminProducts(); }
+            catch (err) { Utils.showToast(err.message, 'error'); }
+        }
+
+        // ---- ORDERS ----
+        async function loadAdminOrders(page = 0) {
+            const c = document.getElementById('admin-content');
+            const statusColors = { PENDING: 'badge-warning', CONFIRMED: 'badge-info', SHIPPED: 'badge-info', DELIVERED: 'badge-success', CANCELLED: 'badge-error' };
+            try {
+                const data = await AdminAPI.getAllOrders(page, 20);
+                const orders = data.content || [];
+                c.innerHTML = `
+                    <h2 class="card-header">All Orders (${data.totalElements})</h2>
+                    <table class="data-table">
+                        <thead><tr><th>ID</th><th>User</th><th>Total</th><th>Status</th><th>Date</th><th>Actions</th></tr></thead>
+                        <tbody>${orders.map(o => `<tr>
+                            <td>#${o.id}</td><td>User ${o.userId}</td>
+                            <td>${Utils.formatPrice(o.totalPrice)}</td>
+                            <td><span class="badge ${statusColors[o.orderStatus] || 'badge-info'}">${o.orderStatus}</span></td>
+                            <td>${Utils.formatDate(o.createdAt)}</td>
+                            <td><select onchange="updateStatus(${o.id}, this.value)" style="padding:4px 8px;border:1px solid var(--border-color);border-radius:4px">
+                                ${['PENDING', 'CONFIRMED', 'SHIPPED', 'DELIVERED', 'CANCELLED'].map(s => `<option value="${s}" ${o.orderStatus === s ? 'selected' : ''}>${s}</option>`).join('')}
+                            </select></td>
+                        </tr>`).join('')}</tbody>
+                    </table>
+                    ${Utils.paginationHTML(data.number, data.totalPages)}`;
+            } catch (err) { c.innerHTML = `<p>Error: ${err.message}</p>`; }
+        }
+
+        async function updateStatus(id, status) {
+            try { await AdminAPI.updateOrderStatus(id, status); Utils.showToast('Status updated'); }
+            catch (err) { Utils.showToast(err.message, 'error'); }
+        }
+
+        // ---- USERS ----
+        async function loadAdminUsers(page = 0) {
+            const c = document.getElementById('admin-content');
+            try {
+                const data = await AdminAPI.getAllUsers(page, 20);
+                c.innerHTML = `
+                    <h2 class="card-header">Users (${data.totalElements})</h2>
+                    <table class="data-table">
+                        <thead><tr><th>ID</th><th>Name</th><th>Email</th><th>Role</th><th>Joined</th></tr></thead>
+                        <tbody>${(data.content || []).map(u => `<tr>
+                            <td>${u.id}</td><td>${u.name}</td><td>${u.email}</td>
+                            <td><span class="badge ${u.role === 'ADMIN' ? 'badge-error' : 'badge-info'}">${u.role}</span></td>
+                            <td>${Utils.formatDate(u.createdAt)}</td>
+                        </tr>`).join('')}</tbody>
+                    </table>`;
+            } catch (err) { c.innerHTML = `<p>Error: ${err.message}</p>`; }
+        }
+
+        // ---- CATEGORIES ----
+        async function loadAdminCategories() {
+            const c = document.getElementById('admin-content');
+            try {
+                const cats = await CategoryAPI.getAll();
+                c.innerHTML = `
+                    <h2 class="card-header">Categories (${cats.length})</h2>
+                    <div style="display:flex;gap:var(--space-md);margin-bottom:var(--space-xl)">
+                        <input class="form-input" id="new-cat-name" placeholder="Category name" style="max-width:300px">
+                        <button class="btn btn-primary" onclick="addCategory()">Add Category</button>
+                    </div>
+                    <table class="data-table">
+                        <thead><tr><th>ID</th><th>Name</th><th>Actions</th></tr></thead>
+                        <tbody>${cats.map(c => `<tr><td>${c.id}</td><td>${c.name}</td>
+                            <td><button class="btn btn-danger btn-sm" onclick="delCategory(${c.id})">Delete</button></td>
+                        </tr>`).join('')}</tbody>
+                    </table>`;
+            } catch (err) { c.innerHTML = `<p>Error: ${err.message}</p>`; }
+        }
+
+        async function addCategory() {
+            const name = document.getElementById('new-cat-name').value.trim();
+            if (!name) return;
+            try { await AdminAPI.createCategory({ name }); Utils.showToast('Category added'); loadAdminCategories(); }
+            catch (err) { Utils.showToast(err.message, 'error'); }
+        }
+
+        async function delCategory(id) {
+            if (!confirm('Delete this category?')) return;
+            try { await AdminAPI.deleteCategory(id); Utils.showToast('Category deleted'); loadAdminCategories(); }
+            catch (err) { Utils.showToast(err.message, 'error'); }
+        }
+
+        function changePage(page) {
+            const active = document.querySelector('.admin-sidebar-item.active');
+            if (active.textContent.includes('Products')) loadAdminProducts(page);
+            else if (active.textContent.includes('Orders')) loadAdminOrders(page);
+            else if (active.textContent.includes('Users')) loadAdminUsers(page);
+        }
+    </script>
+</body>
+
+</html>

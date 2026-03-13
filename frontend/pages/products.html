@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Products — A2Z</title>
+    <link rel="stylesheet" href="../css/styles.css">
+    <link rel="stylesheet" href="../css/components.css">
+</head>
+
+<body>
+    <div class="main-content">
+        <div class="breadcrumbs"><a href="/frontend/index.html">Home</a><span>›</span><span id="breadcrumb-text">All
+                Products</span></div>
+        <div class="filters-layout">
+            <aside class="filters-sidebar">
+                <div class="filter-section">
+                    <h3>Category</h3>
+                    <div id="category-filters"><!-- dynamic --></div>
+                </div>
+                <div class="filter-section">
+                    <h3>Price</h3>
+                    <div style="display:flex;flex-direction:column;gap:8px">
+                        <label class="filter-option"><input type="radio" name="price" value="" checked
+                                onchange="applyFilters()"> All Prices</label>
+                        <label class="filter-option"><input type="radio" name="price" value="0-500"
+                                onchange="applyFilters()"> Under ₹500</label>
+                        <label class="filter-option"><input type="radio" name="price" value="500-1000"
+                                onchange="applyFilters()"> ₹500 - ₹1,000</label>
+                        <label class="filter-option"><input type="radio" name="price" value="1000-2000"
+                                onchange="applyFilters()"> ₹1,000 - ₹2,000</label>
+                        <label class="filter-option"><input type="radio" name="price" value="2000-5000"
+                                onchange="applyFilters()"> ₹2,000 - ₹5,000</label>
+                        <label class="filter-option"><input type="radio" name="price" value="5000-"
+                                onchange="applyFilters()"> Over ₹5,000</label>
+                    </div>
+                </div>
+                <div class="filter-section">
+                    <h3>Customer Rating</h3>
+                    <div style="display:flex;flex-direction:column;gap:8px">
+                        <label class="filter-option"><input type="radio" name="rating" value="" checked
+                                onchange="applyFilters()"> All</label>
+                        <label class="filter-option"><input type="radio" name="rating" value="4"
+                                onchange="applyFilters()"> ⭐ 4 & Up</label>
+                        <label class="filter-option"><input type="radio" name="rating" value="3"
+                                onchange="applyFilters()"> ⭐ 3 & Up</label>
+                    </div>
+                </div>
+                <div class="filter-section">
+                    <h3>Sort By</h3>
+                    <select class="form-select" id="sort-select" onchange="applyFilters()">
+                        <option value="rating-desc">Top Rated</option>
+                        <option value="price-asc">Price: Low to High</option>
+                        <option value="price-desc">Price: High to Low</option>
+                        <option value="createdAt-desc">Newest</option>
+                        <option value="name-asc">Name A-Z</option>
+                    </select>
+                </div>
+            </aside>
+            <main>
+                <div
+                    style="display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--space-lg)">
+                    <h1 style="font-size:var(--font-xl)" id="results-title">Products</h1>
+                    <span style="color:var(--text-secondary)" id="results-count"></span>
+                </div>
+                <div class="products-grid" id="products-grid"></div>
+                <div id="pagination-container"></div>
+            </main>
+        </div>
+    </div>
+
+    <script src="../js/api.js"></script>
+    <script src="../js/auth.js"></script>
+    <script src="../js/utils.js"></script>
+    <script src="../js/header.js"></script>
+    <script src="../js/footer.js"></script>
+    <script>
+        let currentPage = 0;
+        document.addEventListener('DOMContentLoaded', () => {
+            renderHeader(); renderFooter(); loadCategoryFilters(); applyFilters();
+        });
+
+        async function loadCategoryFilters() {
+            try {
+                const cats = await CategoryAPI.getAll();
+                const selectedCat = Utils.getParam('category');
+                document.getElementById('category-filters').innerHTML =
+                    `<label class="filter-option"><input type="radio" name="category" value="" ${!selectedCat ? 'checked' : ''} onchange="applyFilters()"> All Categories</label>` +
+                    cats.map(c => `<label class="filter-option"><input type="radio" name="category" value="${c.id}" ${selectedCat == c.id ? 'checked' : ''} onchange="applyFilters()"> ${c.name}</label>`).join('');
+            } catch { }
+        }
+
+        async function applyFilters() {
+            const grid = document.getElementById('products-grid');
+            grid.innerHTML = Utils.skeletonCards(8);
+            const search = Utils.getParam('search');
+            const categoryId = document.querySelector('input[name="category"]:checked')?.value || null;
+            const priceRange = document.querySelector('input[name="price"]:checked')?.value || '';
+            const minRating = document.querySelector('input[name="rating"]:checked')?.value || null;
+            const [sortBy, sortDir] = (document.getElementById('sort-select').value || 'rating-desc').split('-');
+            let minPrice = null, maxPrice = null;
+            if (priceRange) {
+                const parts = priceRange.split('-');
+                minPrice = parts[0] || null;
+                maxPrice = parts[1] || null;
+            }
+            try {
+                let data;
+                if (search) {
+                    data = await ProductAPI.search(search, currentPage, 12);
+                    document.getElementById('results-title').textContent = `Search: "${search}"`;
+                    document.getElementById('breadcrumb-text').textContent = `Search: ${search}`;
+                } else {
+                    data = await ProductAPI.filter({ categoryId, minPrice, maxPrice, minRating, page: currentPage, size: 12, sortBy, sortDir });
+                    document.getElementById('results-title').textContent = categoryId ? 'Category Products' : 'All Products';
+                }
+                const products = data.content || [];
+                document.getElementById('results-count').textContent = `${data.totalElements || 0} results`;
+                grid.innerHTML = products.length ? products.map(p => Utils.productCardHTML(p)).join('') :
+                    '<div class="empty-state"><div class="empty-icon">🔍</div><h2>No products found</h2><p>Try adjusting your filters.</p></div>';
+                document.getElementById('pagination-container').innerHTML = Utils.paginationHTML(data.number || 0, data.totalPages || 0);
+            } catch (err) {
+                grid.innerHTML = '<p>Error loading products.</p>';
+            }
+        }
+
+        function changePage(page) { currentPage = page; applyFilters(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+    </script>
+</body>
+
+</html>
