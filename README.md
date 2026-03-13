@@ -1,16 +1,18 @@
 # A2Z Ecommerce
 
-A full-stack ecommerce web application with a Spring Boot backend and a simple HTML/CSS/JavaScript frontend.
+A full-stack ecommerce web application built with a Spring Boot backend and a JavaScript frontend.
 
 ## Features
-- User registration and login (JWT authentication)
+- User registration and login
 - Product browsing
-- Cart and address management
-- RESTful APIs for backend services
+- Shopping cart management
+- Address management
 
 ## Tech Stack
-- Java, Spring Boot
-- Spring Security, JWT
-- Spring Data JPA
-- H2/PostgreSQL database
-- HTML, CSS, JavaScript
+Java, Spring Boot, Spring Security, JWT  
+Spring Data JPA  
+HTML, CSS, JavaScript  
+H2 / PostgreSQL Database
+
+## Architecture
+Frontend → REST API (Spring Boot) → Database
